@@ -14,8 +14,8 @@ jobs:
     name: Build and verify the manual-install ZIP
     runs-on: windows-latest
     timeout-minutes: 15
-    env:
-      RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v1.0.0' }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -26,25 +26,48 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
+      - name: Test release publication
+        run: python -m unittest discover -s examples -p test_publish_release.py
+      - name: Resolve release tag
+        id: version
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $tag = $env:GITHUB_REF_NAME
+          } else {
+            [xml]$project = Get-Content src/AncAd.Latex2Cad/AncAd.Latex2Cad.csproj -Raw
+            $tag = "v$($project.Project.PropertyGroup.Version)"
+          }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
       - name: Build both AutoCAD SDK variants and create the ZIP
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: python scripts/package_release.py $env:RELEASE_TAG
       - name: Verify the ZIP and its AutoCAD manifest
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         run: python examples/verify_release.py "artifacts/ANCAD_Latex2CAD-manual-install-$env:RELEASE_TAG.zip" $env:RELEASE_TAG
       - uses: actions/upload-artifact@v7
         with:
           name: manual-install
-          path: artifacts/ANCAD_Latex2CAD-manual-install-${{ env.RELEASE_TAG }}.zip
+          path: artifacts/ANCAD_Latex2CAD-manual-install-${{ steps.version.outputs.tag }}.zip
           if-no-files-found: error
 
   publish:
     name: Publish the verified ZIP to GitHub Releases
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    if: >-
+      github.event_name == 'push' && (github.ref_type == 'tag' ||
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
     needs: package
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
+    concurrency:
+      group: release-${{ needs.package.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
           name: manual-install
@@ -52,9 +75,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.package.outputs.tag }}
         run: |
-          gh release create "$GITHUB_REF_NAME" \
-            --verify-tag \
-            --title "ANCAD_Latex2CAD $GITHUB_REF_NAME" \
-            --notes "Ручная установка ANCAD_Latex2CAD для AutoCAD 2020–2024 x64. Инструкция INSTALL.md находится в ZIP." \
-            "ANCAD_Latex2CAD-manual-install-$GITHUB_REF_NAME.zip"
+          python3 scripts/publish_release.py "$RELEASE_TAG" "$GITHUB_SHA" "$GITHUB_REF_TYPE"

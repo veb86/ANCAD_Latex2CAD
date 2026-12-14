@@ -29,7 +29,9 @@ python scripts/package_release.py v1.0.0
 python examples/verify_release.py artifacts/ANCAD_Latex2CAD-manual-install-v1.0.0.zip v1.0.0
 ```
 
-Для публикации отправьте в репозиторий тег формата `vMAJOR.MINOR.PATCH`. GitHub Actions соберёт обе версии DLL, проверит содержимое ZIP и приложит архив к GitHub Release.
+GitHub Actions публикует выпуск после отправки изменений в основную ветку. Версия берётся из `<Version>` в [AncAd.Latex2Cad.csproj](src/AncAd.Latex2Cad/AncAd.Latex2Cad.csproj). Чтобы выпустить обновление, измените это значение перед слиянием. GitHub Actions собирает обе версии DLL, проверяет ZIP и создаёт GitHub Release с архивом и тегом на коммите сборки. Если выпуск этой версии уже опубликован с архивом, повторный запуск оставит его без изменений.
+
+Отправка тега формата `vMAJOR.MINOR.PATCH` также публикует выпуск, используя версию из тега. Pull request и отправка изменений в рабочую ветку собирают ZIP для проверки. Его можно скачать в разделе **Artifacts** соответствующего запуска GitHub Actions.
 
 ## Вставка формулы
 
